@@ -13,7 +13,7 @@ drops and VoiceOver in that tab. If it crashes or hangs, only its pane says so.
 | `Sources/RemoteLayerSample` | A sample helper (`cmux-remote-layer-sample`) with every kind of input. |
 | `PROTOCOL.md` | The protocol, the pane's states, limits, and how to write a helper in another language. |
 
-Requires macOS 14 or later and Swift 6 (Xcode 16 or later).
+Requires macOS 14 or later to run, and Swift 6.2 (Xcode 26) or later to build.
 
 ## Quick start
 
