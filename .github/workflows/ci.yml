@@ -1,0 +1,35 @@
+# GitHub-hosted runners only: this is a public repository, so pull requests from forks never reach a self-hosted runner.
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ["[0-9]+.[0-9]+.[0-9]+"]
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  build-test:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Toolchain
+        run: swift --version
+      - name: Build (library, sample)
+        run: swift build -c release
+      - name: Test
+        run: swift test
+      - name: Package has no dependencies
+        run: |
+          test ! -e Package.resolved
+          ! grep -n '\.package(' Package.swift
+      - name: Protocol version matches the tag's major
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          major="${GITHUB_REF_NAME%%.*}"
+          grep -qx "public let remoteLayerProtocolVersion = $major" Sources/CmuxRemoteLayerWire/RemoteLayerMessage.swift
