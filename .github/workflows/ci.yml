@@ -49,8 +49,8 @@ jobs:
           swift --version
       - name: Build (library, sample)
         run: swift build -c release
-      - name: Test
-        run: swift test
+      - name: Test (one suite at a time; several tests keep real deadlines, and the runner has few cores)
+        run: swift test --no-parallel
       - name: README quick start builds
         run: scripts/check-readme.sh
       - name: Package has no dependencies
