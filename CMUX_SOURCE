@@ -1,0 +1,6 @@
+# The cmux commit this SDK's code was copied from. scripts/cmux-sync.sh writes the last two lines.
+repository: https://github.com/manaflow-ai/cmux
+branch: feat-cmux-next
+path: Packages/Shared/CmuxRemoteLayerKit
+commit: be8c5c85df629cd6fc495d70508b0649a64568a7
+committed: 2026-12-16T09:41:55-08:00

@@ -5,18 +5,42 @@ on:
   push:
     branches: [main]
     tags: ["[0-9]+.[0-9]+.[0-9]+"]
+  workflow_call: # sync.yml tests its commit with these same jobs before it reaches main
+    inputs:
+      ref:
+        description: The commit to test
+        type: string
+        required: true
 permissions:
   contents: read
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ inputs.ref || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  copied-code:
+    name: Copied code is cmux's
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - name: Sync script
+        run: |
+          shellcheck scripts/*.sh
+          scripts/test-cmux-sync.sh
+      - name: No file copied from cmux was changed here
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/cmux-sync.sh verify
   build-test:
     runs-on: macos-26
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
       - name: Toolchain (the newest Xcode on the runner; the SDK needs Swift 6.2)
         run: |
@@ -27,6 +51,8 @@ jobs:
         run: swift build -c release
       - name: Test
         run: swift test
+      - name: README quick start builds
+        run: scripts/check-readme.sh
       - name: Package has no dependencies
         run: |
           test ! -e Package.resolved
