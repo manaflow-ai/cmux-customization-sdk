@@ -126,5 +126,5 @@ files against cmux (`.github/workflows/ci.yml`). Releases and a failing sync: se
 
 ## License
 
-GPL-3.0-or-later, as in [cmux](https://github.com/manaflow-ai/cmux), which this code was extracted from with its
-history. See `LICENSE`. A helper that links this SDK is a combined work under that license.
+MIT. See `LICENSE`. You can use this SDK in open or closed source helpers. cmux itself is
+[licensed separately](https://github.com/manaflow-ai/cmux/blob/main/LICENSE).
