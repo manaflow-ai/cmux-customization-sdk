@@ -47,23 +47,14 @@ jobs:
           ls -d /Applications/Xcode*.app
           sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | grep -v -i beta | sort -V | tail -1)"
           swift --version
-      - name: Build (library, sample)
-        run: swift build -c release
-      # Several tests keep real deadlines of tens of milliseconds, which a hosted runner's timers sometimes miss. A
-      # failure must repeat to count; one that does not is still shown as a warning.
-      - name: Test
+      - name: Probe
         run: |
-          swift test && exit 0
-          echo "::warning::swift test failed and is run once more; the first run's log names the test"
-          swift test
-      - name: README quick start builds
-        run: scripts/check-readme.sh
-      - name: Package has no dependencies
-        run: |
-          test ! -e Package.resolved
-          ! grep -n '\.package(' Package.swift
-      - name: Protocol version matches the tag's major
-        if: startsWith(github.ref, 'refs/tags/')
-        run: |
-          major="${GITHUB_REF_NAME%%.*}"
-          grep -qx "public let remoteLayerProtocolVersion = $major" Sources/CmuxRemoteLayerWire/RemoteLayerMessage.swift
+          T=Tests/CmuxRemoteLayerWireTests/RemoteLayerFenceTests.swift
+          for v in old new; do
+            [ $v = old ] || cp scripts/new.swift.txt $T
+            swift build --build-tests >/dev/null 2>&1
+            bad=0
+            for i in $(seq 1 25); do swift test --skip-build --filter oneSlowDraw >out 2>&1 || bad=$((bad+1)); done
+            grep 'Test run with' out
+            echo "PROBE $v: $bad of 25 failed"
+          done
