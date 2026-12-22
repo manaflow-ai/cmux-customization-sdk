@@ -24,6 +24,8 @@ public enum RemoteLayerMessage: Equatable, Sendable {
     case accessibilityAction(AccessibilityAction)
     case ping(Ping)
     case snapshot(SnapshotRequest)
+    /// The helper's access to cmux changed (RemoteLayerAccessMessages.swift).
+    case access(Access)
     case quit
 
     // MARK: helper -> cmux
@@ -41,6 +43,8 @@ public enum RemoteLayerMessage: Equatable, Sendable {
     case picture(Picture)
     /// The helper's context committed: cmux commits its window, so the window server shows the helper's new picture.
     case frame
+    /// Asks cmux to show the person its card for an access level (RemoteLayerAccessRequestMessage.swift).
+    case accessRequest(AccessRequest)
 
     case unknown(String)
 }
@@ -64,6 +68,7 @@ extension RemoteLayerMessage {
         case .accessibilityAction: "axAction"
         case .ping: "ping"
         case .snapshot: "snapshot"
+        case .access: "access"
         case .quit: "quit"
         case .ready: "ready"
         case .context: "context"
@@ -78,6 +83,7 @@ extension RemoteLayerMessage {
         case .error: "error"
         case .picture: "picture"
         case .frame: "frame"
+        case .accessRequest: "accessRequest"
         case .unknown(let type): type
         }
     }
@@ -106,6 +112,8 @@ extension RemoteLayerMessage {
     ///
     /// `canvas` (optional): cmux places a root layer larger than the pane by ``Resized/canvasHeight``, so the helper may
     /// draw on a canvas. Without it, the helper's root layer is the pane's size.
+    ///
+    /// `cmux` (optional, absent from an older cmux): what the helper may use of cmux itself (``CmuxAccess``).
     public struct Hello: Codable, Equatable, Sendable {
         public var version: Int
         public var geometry: Geometry
@@ -113,14 +121,16 @@ extension RemoteLayerMessage {
         public var focused: Bool
         public var active: Bool
         public var canvas: Bool?
+        public var cmux: CmuxAccess?
         public init(version: Int = remoteLayerProtocolVersion, geometry: Geometry, appearance: Appearance, focused: Bool, active: Bool,
-                    canvas: Bool? = nil) {
+                    canvas: Bool? = nil, cmux: CmuxAccess? = nil) {
             self.version = version
             self.geometry = geometry
             self.appearance = appearance
             self.focused = focused
             self.active = active
             self.canvas = canvas
+            self.cmux = cmux
         }
     }
 

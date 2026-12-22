@@ -1,0 +1,130 @@
+# Copies cmux's pane SDK here when it changes: prepare a commit, test exactly that commit, then move main to it.
+# Uses only this repository's own token; cmux is public. A push made with that token starts no other workflow, so the
+# tests run in here.
+name: Sync from cmux
+on:
+  schedule:
+    - cron: "3-59/10 * * * *"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: sync-from-cmux
+  cancel-in-progress: false
+env:
+  GH_REPO: ${{ github.repository }}
+  GH_TOKEN: ${{ github.token }}
+  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+  ALERT_TITLE: The sync from cmux is failing
+  ALERT_ASSIGNEE: azooz2003-bit
+jobs:
+  prepare:
+    if: github.repository == 'manaflow-ai/cmux-customization-sdk' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # the candidate branch
+      issues: read
+    outputs:
+      candidate: ${{ steps.commit.outputs.candidate }}
+      tried: ${{ steps.target.outputs.tried }}
+      waiting: ${{ steps.target.outputs.waiting }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+      - name: Newest cmux commit that changed the SDK
+        id: target
+        env:
+          SCHEDULED: ${{ github.event_name == 'schedule' }}
+        run: |
+          cmux=$(scripts/cmux-sync.sh target) || cmux=unknown
+          tried="main $(git rev-parse HEAD), cmux $cmux"
+          echo "cmux=$cmux" >>"$GITHUB_OUTPUT"
+          echo "tried=$tried" >>"$GITHUB_OUTPUT"
+          echo "$tried" | tee -a "$GITHUB_STEP_SUMMARY"
+          # What just failed is tried again every hour, not every ten minutes. Anything new is tried at once.
+          if [ "$SCHEDULED" = true ] && scripts/alert.sh fresh "$ALERT_TITLE" "$tried"; then
+            echo "waiting=true" >>"$GITHUB_OUTPUT"
+            echo "::warning::this failed less than an hour ago; see the open issue"
+          fi
+      - name: Candidate commit
+        id: commit
+        if: steps.target.outputs.waiting != 'true'
+        env:
+          CMUX: ${{ steps.target.outputs.cmux }}
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: |
+          candidate=$(scripts/cmux-sync.sh commit "$CMUX")
+          if [ -z "$candidate" ]; then
+            echo "Already cmux $CMUX" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git show --stat "$candidate"
+          git push --force origin "$candidate:refs/heads/cmux-sync"
+          echo "candidate=$candidate" >>"$GITHUB_OUTPUT"
+
+  test:
+    needs: prepare
+    if: needs.prepare.outputs.candidate != ''
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ needs.prepare.outputs.candidate }}
+
+  land:
+    needs: [prepare, test]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      CANDIDATE: ${{ needs.prepare.outputs.candidate }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.prepare.outputs.candidate }}
+          fetch-depth: 2
+      - name: Move main to the tested commit
+        run: |
+          main=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
+          if [ "$main" != "$(git rev-parse "$CANDIDATE^")" ]; then
+            echo "::warning::main moved during the test; the next run starts from the new main"
+            exit 0
+          fi
+          git push origin "$CANDIDATE:refs/heads/main"
+          git push origin --delete cmux-sync
+          echo "main is now $CANDIDATE" >>"$GITHUB_STEP_SUMMARY"
+
+  report:
+    needs: [prepare, test, land]
+    if: always() && needs.prepare.result != 'skipped' && needs.prepare.outputs.waiting != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Open or close the issue
+        env:
+          BROKEN: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+          TRIED: ${{ needs.prepare.outputs.tried }}
+          RESULTS: prepare ${{ needs.prepare.result }}, test ${{ needs.test.result }}, land ${{ needs.land.result }}
+        run: |
+          if [ "$BROKEN" != true ]; then
+            scripts/alert.sh close "$ALERT_TITLE"
+            exit 0
+          fi
+          scripts/alert.sh open "$ALERT_TITLE" "This SDK is not getting cmux's changes until this is fixed. The run says why: $RUN_URL
+
+          - Tried: $TRIED
+          - Result: $RESULTS
+
+          The sync tries again every hour, and at once when cmux or main changes. It closes this issue when it works.
+          What to do: RELEASING.md, \"When the sync fails\"."

@@ -1,0 +1,42 @@
+# Checks once a day, apart from the sync, that this SDK is cmux's: it fails when a cmux change is over three hours old
+# and not here, when copied code was changed here, or when the sync is turned off.
+name: Drift check
+on:
+  schedule:
+    - cron: "41 16 * * *"
+  workflow_dispatch:
+permissions: {}
+env:
+  GH_REPO: ${{ github.repository }}
+  GH_TOKEN: ${{ github.token }}
+  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+  ALERT_TITLE: This SDK is not the one in cmux
+  ALERT_ASSIGNEE: azooz2003-bit
+jobs:
+  drift:
+    if: github.repository == 'manaflow-ai/cmux-customization-sdk'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+          persist-credentials: false
+      - name: The code is cmux's newest
+        run: scripts/cmux-sync.sh drift
+      - name: The sync is on
+        run: |
+          state=$(gh api "repos/$GH_REPO/actions/workflows/sync.yml" --jq .state)
+          [ "$state" = active ] || { echo "::error::sync.yml is $state"; exit 1; }
+      - name: Close the issue
+        run: scripts/alert.sh close "$ALERT_TITLE"
+      - name: Open the issue
+        if: failure()
+        run: |
+          scripts/alert.sh open "$ALERT_TITLE" "The daily check failed. The run says why: $RUN_URL
+
+          What to do: RELEASING.md, \"When the sync fails\". This issue closes when the check passes."
