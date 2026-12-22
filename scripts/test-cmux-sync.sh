@@ -22,7 +22,8 @@ case "$url" in
     if g merge-base --is-ancestor "$a" "$b"; then echo ahead; else echo diverged; fi ;;
   */commits\?*)
     if [ "$(q per_page)" = 1 ]; then g log -1 --format=%H "$(q sha)" -- "$(q path)"
-    else g log --format='%H %s' "$(q sha)" -- "$(q path)"; fi ;;
+    else # and more than a pipe holds after the commits the sync reads: it must not stop reading early
+      g log --format='%H %s' "$(q sha)" -- "$(q path)"; seq -f 'older %.0f' 1 20000; fi ;;
   */commits/*) g log -1 --format=%ct "${url##*/}" ;;
   *) echo main ;;
 esac

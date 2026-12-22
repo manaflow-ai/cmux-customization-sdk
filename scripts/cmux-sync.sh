@@ -9,7 +9,7 @@
 #   cmux-sync.sh drift         fail when cmux changed the SDK over MAX_LAG_HOURS (3) ago and it is not here
 #
 # Needs git, and gh with a token (any: cmux is public).
-set -euo pipefail
+set -Eeuo pipefail
 
 REPO_ONLY=".github CMUX_SOURCE LICENSE README.md RELEASING.md SECURITY.md scripts"
 # GitHub turns a public repository's schedules off after 60 days without a commit; the sync makes one before that.
@@ -18,6 +18,7 @@ KEEPALIVE_DAYS=30
 cd "$(git rev-parse --show-toplevel)"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+trap 'echo "cmux-sync: failed at line $LINENO: $BASH_COMMAND" >&2' ERR
 
 die() {
   echo "cmux-sync: $*" >&2
@@ -107,7 +108,7 @@ verify() {
 }
 
 make_commit() {
-  local new=$1 recorded theirs name tree committed changes age parent
+  local new=$1 recorded theirs name tree committed commits changes age parent
   parent=$(git rev-parse HEAD)
   recorded=$(field HEAD commit)
   same_code HEAD
@@ -129,8 +130,9 @@ MESSAGE
     ! is_repo_only "$name" || die "cmux now has $path/$name, and this repository has its own $name"
   done
   # Subjects as text only: cmux's pull request numbers named as cmux's, and nobody mentioned.
-  changes=$(api "repos/$slug/commits?sha=$new&path=$path&per_page=100" --jq '.[] | "\(.sha) \(.commit.message | split("\n")[0])"' |
-    awk -v last="$recorded" '$1 == last { exit } { $1 = substr($1, 1, 10); print "- " $0 }' |
+  commits=$(api "repos/$slug/commits?sha=$new&path=$path&per_page=100" --jq '.[] | "\(.sha) \(.commit.message | split("\n")[0])"') ||
+    die "cannot list the cmux commits up to $new"
+  changes=$(awk -v last="$recorded" '$1 == last { known = 1 } !known { $1 = substr($1, 1, 10); print "- " $0 }' <<<"$commits" |
     sed -E "s/@//g; s,(^|[^A-Za-z0-9_-])#([0-9]+),\1$slug#\2,g")
   committed=$(git -C "$work/cmux-$new" log -1 --format=%cI "$new")
   git show HEAD:CMUX_SOURCE | sed -e "s/^commit: .*/commit: $new/" -e "s/^committed: .*/committed: $committed/" >"$work/source"
