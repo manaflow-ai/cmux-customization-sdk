@@ -2,5 +2,5 @@
 repository: https://github.com/manaflow-ai/cmux
 branch: feat-cmux-next
 path: Packages/Shared/CmuxRemoteLayerKit
-commit: ec1a9adc78495139109e8e8758a367f538e51f4d
-committed: 2026-12-24T11:57:02Z
+commit: 6f4795e5d99ed366f75ff469a5ffeb2acca9b7fc
+committed: 2026-12-24T21:42:10-08:00
